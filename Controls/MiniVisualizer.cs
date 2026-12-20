@@ -14,9 +14,36 @@ public class MiniVisualizer : FrameworkElement
     private readonly double[] _speeds = { 5.4, 7.1, 6.2, 8.3, 5.9, 6.8 };
     private double _time;
     private long _lastTick;
+    private readonly float[] _liveLevels = new float[6];
+    private bool _hasLiveSpectrum;
 
     private static readonly SolidColorBrush WhiteBrush = Freeze(new SolidColorBrush(Color.FromRgb(242, 242, 247)));
     private static SolidColorBrush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
+
+    public void UpdateSpectrum(float[] bands, bool hasLiveSignal)
+    {
+        _hasLiveSpectrum = hasLiveSignal && bands.Length >= 6;
+        if (!_hasLiveSpectrum) return;
+
+        int step = Math.Max(1, bands.Length / 6);
+        for (int i = 0; i < 6; i++)
+        {
+            int start = i * step;
+            int end = i == 5 ? bands.Length : Math.Min(bands.Length, start + step);
+            float peak = 0f;
+            float sum = 0f;
+            int cnt = 0;
+            for (int k = start; k < end; k++)
+            {
+                float v = bands[k];
+                sum += v;
+                if (v > peak) peak = v;
+                cnt++;
+            }
+            float avg = cnt > 0 ? sum / cnt : 0f;
+            _liveLevels[i] = Math.Clamp(avg * 0.45f + peak * 0.55f, 0.08f, 1.0f);
+        }
+    }
 
     public VisualizerStyle StyleMode
     {
@@ -57,18 +84,25 @@ public class MiniVisualizer : FrameworkElement
             double target;
             if (_isPlaying)
             {
-                double w1 = Math.Sin(_time * _speeds[i] + _phases[i]);
-                double w2 = Math.Sin(_time * (_speeds[i] * 1.63) + _phases[i] * 1.9);
-                double w3 = Math.Cos(_time * 2.7 + i * 1.15);
-                double raw = 0.5 + 0.28 * w1 + 0.16 * w2 + 0.10 * w3;
-                target = Math.Clamp(raw, 0.12, 1.0);
+                if (_hasLiveSpectrum)
+                {
+                    target = Math.Clamp(_liveLevels[i], 0.10, 1.0);
+                }
+                else
+                {
+                    double w1 = Math.Sin(_time * _speeds[i] + _phases[i]);
+                    double w2 = Math.Sin(_time * (_speeds[i] * 1.63) + _phases[i] * 1.9);
+                    double w3 = Math.Cos(_time * 2.7 + i * 1.15);
+                    double raw = 0.5 + 0.28 * w1 + 0.16 * w2 + 0.10 * w3;
+                    target = Math.Clamp(raw, 0.12, 1.0);
+                }
             }
             else
             {
                 target = 0.08;
             }
 
-            double rate = target > _levels[i] ? 18.0 : 8.5;
+            double rate = target > _levels[i] ? 22.0 : 9.5;
             double next = _levels[i] + (target - _levels[i]) * Math.Min(1.0, dt * rate);
             if (Math.Abs(next - _levels[i]) > 0.003) anyMoving = true;
             _levels[i] = next;

@@ -96,6 +96,13 @@ public enum CalendarStyle
     Minimal
 }
 
+public enum BottomVisualizerMode
+{
+    Off,
+    Bars,
+    Wave
+}
+
 public class AppSettings
 {
     public bool ShowLyrics { get; set; } = true;
@@ -110,7 +117,16 @@ public class AppSettings
     public NotchBackgroundMode NotchBackground { get; set; } = NotchBackgroundMode.Black;
     public bool CoverShimmerEnabled { get; set; } = true;
     public CoverShimmerStyle CoverShimmerStyle { get; set; } = CoverShimmerStyle.Aurora;
+    public bool LiveBackground { get; set; } = true;
+    public double BackgroundReactivity { get; set; } = 0.65;
+    public double BackgroundBlur { get; set; } = 5.0;
+
     public VisualizerStyle VisualizerStyle { get; set; } = VisualizerStyle.Bars;
+    public bool AudioReactiveVisualizer { get; set; } = true;
+    public BottomVisualizerMode BottomVisualizerMode { get; set; } = BottomVisualizerMode.Bars;
+    public double VisualizerSensitivity { get; set; } = 1.2;
+
+    public bool WavyProgressBar { get; set; } = true;
 
     public bool ShowClock { get; set; } = true;
     public bool ShowClockSeconds { get; set; } = false;

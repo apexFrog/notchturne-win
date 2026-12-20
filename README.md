@@ -38,7 +38,7 @@
   - Перемотка трека кликом по строке и ручная настройка сдвига тайминга (`±3 сек`).
 - **Плавающее окно текста** — отдельный оверлей с настройкой позиции, размера шрифта, прозрачности и режима «пропускать клики» (click-through).
 - **HD-обложки** — автоматическая подгрузка обложек высокого качества из Apple Music (iTunes / Deezer) и адаптивный акцентный цвет.
-- **Оформление острова, переливы и визуализатор** — 5 стилей острова (`Notch`, `DynamicPill`, `MacNotch`, `Compact`, `Glow`), выбор фона (`Black`, `Glass`, `CoverGlass`, `CoverBlack`), анимированный перелив палитры обложки (`Aurora` и `SpotifyMesh`), встроенный мини-визуализатор (`Bars`, `Dashes`, `Wave`, `Blocks`, `None`) и отображение текущей строки прямо в свёрнутом острове.
+- **Оформление острова, переливы и аудио-реактивный визуализатор** — 5 стилей острова (`Notch`, `DynamicPill`, `MacNotch`, `Compact`, `Glow`), выбор фона (`Black`, `Glass`, `CoverGlass`, `CoverBlack`), живой аудио-реактивный фон по палитре обложки (`Aurora` и `SpotifyMesh`, настройка реактивности и размытия), анализ системного звука в реальном времени (WASAPI Loopback + FFT), мини-визуализатор (`Bars`, `Dashes`, `Wave`, `Blocks`, `None`), нижний аудио-визуализатор (`Bars`, `Wave`) и волнистый прогресс-бар (`SquigglyProgressBar`).
 - **Автоскрытие в полноэкранном режиме** — умное определение полноэкранных игр (Direct3D / borderless) и видео в браузере, чтобы остров не мешал во время игры или просмотра фильмов.
 - **Гибкое позиционирование острова** — привязка к верхнему, нижнему, левому или правому краю экрана, угловой режим (*Corner Wrap*), свободное перетаскивание (`Floating`) и компактный индикатор прогресса (`Ring`, `Bar`, `Dots`, `Time`, `Capsule`) для боковых/угловых панелей.
 - **Часы, календарь и история буфера обмена** — отображение часов (с секундами) и мини-даты, 4 стиля календаря (`Classic`, `Card`, `WeekStrip`, `Minimal`) и быстрый доступ к последним скопированным записям прямо внутри острова.
@@ -97,15 +97,18 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 ```text
 NotchturneWin/
 ├── Controls/
-│   ├── CoverShimmerLayer.cs     # Анимированный фон по палитре обложки (Aurora / SpotifyMesh)
+│   ├── AudioVisualizerControl.cs# Нижний аудио-реактивный визуализатор (Bars / Wave)
+│   ├── CoverShimmerLayer.cs     # Живой фон по палитре обложки (Aurora / SpotifyMesh)
 │   ├── LyricsView.xaml          # Контрол синхронных текстов песен
 │   ├── LyricsView.xaml.cs
 │   ├── MiniVisualizer.cs        # Мини-визуализатор в острове
-│   └── SideProgressIndicator.cs # Индикатор прогресса для боковых/угловых режимов
+│   ├── SideProgressIndicator.cs # Индикатор прогресса для боковых/угловых режимов
+│   └── SquigglyProgressBar.cs   # Волнистый прогресс-бар
 ├── Models/
 │   └── AppSettings.cs           # Модель и сохранение настроек
 ├── Services/
 │   ├── ArtworkService.cs        # Загрузка HD-обложек (iTunes / Deezer)
+│   ├── AudioSpectrumService.cs  # Анализ системного звука (WASAPI Loopback + FFT)
 │   ├── FullscreenHelper.cs      # Определение полноэкранных игр и видео (Win32)
 │   ├── LyricsService.cs         # Получение синхронных текстов (LRCLIB)
 │   ├── MediaService.cs          # Интеграция с Windows SMTC

@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     private readonly MediaService _media;
     private readonly ArtworkService _artwork;
     private readonly LyricsService _lyricsService;
+    private readonly AudioSpectrumService _audioSpectrum = new();
+    private readonly float[] _spectrumBuf = new float[AudioSpectrumService.BandCount];
     private readonly List<string> _clips = new();
 
     private FloatingLyricsWindow? _floatingWindow;
@@ -173,6 +175,7 @@ public partial class MainWindow : Window
             _clockTimer.Stop();
             _fullscreenTimer.Stop();
             CompositionTarget.Rendering -= OnRenderFrame;
+            _audioSpectrum.Dispose();
             _floatingWindow?.Close();
         };
 
@@ -712,12 +715,26 @@ public partial class MainWindow : Window
         CornerLyrics.Mode = _settings.LyricsMode;
         CornerLyrics.LockActiveLine = _settings.LockActiveLine;
 
+        _audioSpectrum.Sensitivity = _settings.VisualizerSensitivity;
+
         MiniViz.StyleMode = _settings.VisualizerStyle;
         MiniViz.AccentColor = _coverAccentColor;
         MiniVizVert.StyleMode = _settings.VisualizerStyle;
         MiniVizVert.AccentColor = _coverAccentColor;
         CornerMiniViz.StyleMode = _settings.VisualizerStyle;
         CornerMiniViz.AccentColor = _coverAccentColor;
+
+        BottomViz.Mode = _settings.BottomVisualizerMode;
+        BottomViz.AccentColor = _coverAccentColor;
+        CornerBottomViz.Mode = _settings.BottomVisualizerMode;
+        CornerBottomViz.AccentColor = _coverAccentColor;
+
+        SquigglyProgress.WavyEnabled = _settings.WavyProgressBar;
+        SquigglyProgress.AccentColor = _coverAccentColor;
+        SquigglyProgressVert.WavyEnabled = _settings.WavyProgressBar;
+        SquigglyProgressVert.AccentColor = _coverAccentColor;
+        SquigglyProgressCorner.WavyEnabled = _settings.WavyProgressBar;
+        SquigglyProgressCorner.AccentColor = _coverAccentColor;
 
         SideProgInd.StyleMode = _settings.SideProgressStyle;
         SideProgInd.InvertDirection = _settings.SideProgressBottomToTop;
@@ -726,7 +743,9 @@ public partial class MainWindow : Window
         CornerMiniProg.InvertDirection = _settings.SideProgressBottomToTop;
         CornerMiniProg.AccentColor = _coverAccentColor;
 
+        UpdateExpandedVisualizerVisibility();
         UpdateMiniIndicatorVisibility(_media.IsPlaying);
+        UpdateAudioCaptureDemand();
         var modeTip = IsEn
             ? $"Lyrics mode: {ModeDisplayName(_settings.LyricsMode)} (click to switch)"
             : $"Режим текста: {ModeDisplayName(_settings.LyricsMode)} (нажми для смены)";
@@ -836,6 +855,9 @@ public partial class MainWindow : Window
         LblShimmerStyle.Text = en ? "Shimmer style" : "Стиль перелива";
         BtnShimmerV1.Content = en ? "Variant 1 (Aurora)" : "Вариант 1 (Сияние)";
         BtnShimmerV2.Content = en ? "Variant 2 (Mesh)" : "Вариант 2 (Mesh)";
+        LblLiveBg.Text = en ? "Live background" : "Живой фон (анимация)";
+        LblBgReact.Text = en ? "Background audio reactivity" : "Реакция фона на звук";
+        LblBgBlur.Text = en ? "Background blur" : "Размытие живого фона";
         LblAllowDrag.Text = en ? "Allow dragging notch" : "Перетаскивание острова";
         LblSideExpand.Text = en ? "Vertical side panel at left/right edge" : "Боковая панель по краям";
         LblSideProgStyle.Text = en ? "Side timer style" : "Таймер сбоку";
@@ -858,12 +880,20 @@ public partial class MainWindow : Window
         BtnCornerTabCal.Content = BtnSideTabCal.Content;
         BtnCornerTabClip.Content = BtnSideTabClip.Content;
 
-        LblViz.Text = en ? "Visualizer" : "Визуализатор";
+        LblViz.Text = en ? "Mini visualizer" : "Мини-визуализатор";
         BtnVizBars.Content = en ? "Bars" : "Столбики";
         BtnVizDashes.Content = en ? "Dashes" : "Штрихи";
         BtnVizWave.Content = en ? "Wave" : "Волна";
         BtnVizBlocks.Content = en ? "Blocks" : "Блоки";
         BtnVizNone.Content = en ? "Off" : "Выкл";
+
+        LblAudioFft.Text = en ? "Real audio FFT (WASAPI)" : "Реальный спектр звука (FFT)";
+        LblBotViz.Text = en ? "Bottom player visualizer" : "Визуализатор внизу плеера";
+        BtnBotVizOff.Content = en ? "Off" : "Выкл";
+        BtnBotVizBars.Content = en ? "Bars" : "Столбики";
+        BtnBotVizWave.Content = en ? "Wave" : "Волна";
+        LblVizSens.Text = en ? "Spectrum sensitivity" : "Чувствительность спектра";
+        LblWavyProgress.Text = en ? "Wavy progress bar" : "Волнистая полоса прогресса";
 
         LblSecLyrics.Text = en ? "LYRICS" : "НАСТРОЙКИ ТЕКСТА";
         LblPlacement.Text = en ? "Display location" : "Где показывать";
@@ -919,9 +949,12 @@ public partial class MainWindow : Window
         SwClipboard.IsChecked = _settings.ShowClipboard;
         SwHdArt.IsChecked = _settings.UseAppleMusicHdCover;
         SwCoverShimmer.IsChecked = _settings.CoverShimmerEnabled;
+        SwLiveBg.IsChecked = _settings.LiveBackground;
         SwAllowDrag.IsChecked = _settings.AllowNotchDrag;
         SwSideExpand.IsChecked = _settings.SideEdgeAutoExpand;
         SwCornerWrap.IsChecked = _settings.CornerWrapBetaEnabled;
+        SwAudioFft.IsChecked = _settings.AudioReactiveVisualizer;
+        SwWavyProgress.IsChecked = _settings.WavyProgressBar;
         SwLockLine.IsChecked = _settings.LockActiveLine;
         SwMiniLyrics.IsChecked = _settings.ShowLyricsInMiniNotch;
         SwClickThrough.IsChecked = _settings.FloatingClickThrough;
@@ -955,8 +988,16 @@ public partial class MainWindow : Window
 
         ShimmerStyleRow.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
         ShimmerStyleSep.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
+        LiveBgRow.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
+        LiveBgSep.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
+        BgReactRow.Visibility = (_settings.CoverShimmerEnabled && _settings.LiveBackground) ? Visibility.Visible : Visibility.Collapsed;
+        BgReactSep.Visibility = (_settings.CoverShimmerEnabled && _settings.LiveBackground) ? Visibility.Visible : Visibility.Collapsed;
+        BgBlurRow.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
+        BgBlurSep.Visibility = _settings.CoverShimmerEnabled ? Visibility.Visible : Visibility.Collapsed;
         SetPill(BtnShimmerV1, _settings.CoverShimmerStyle == CoverShimmerStyle.Aurora);
         SetPill(BtnShimmerV2, _settings.CoverShimmerStyle == CoverShimmerStyle.SpotifyMesh);
+        TxtBgReact.Text = $"{(int)Math.Round(_settings.BackgroundReactivity * 100)}%";
+        TxtBgBlur.Text = $"{(int)Math.Round(_settings.BackgroundBlur)}";
 
         TxtClipCount.Text = _settings.ClipboardMaxEntries.ToString();
         TxtOffset.Text = $"{(_settings.LyricsOffsetSeconds >= 0 ? "+" : "")}{_settings.LyricsOffsetSeconds:0.0}s";
@@ -975,6 +1016,13 @@ public partial class MainWindow : Window
         SetPill(BtnVizWave, _settings.VisualizerStyle == VisualizerStyle.Wave);
         SetPill(BtnVizBlocks, _settings.VisualizerStyle == VisualizerStyle.Blocks);
         SetPill(BtnVizNone, _settings.VisualizerStyle == VisualizerStyle.None);
+
+        SetPill(BtnBotVizOff, _settings.BottomVisualizerMode == BottomVisualizerMode.Off);
+        SetPill(BtnBotVizBars, _settings.BottomVisualizerMode == BottomVisualizerMode.Bars);
+        SetPill(BtnBotVizWave, _settings.BottomVisualizerMode == BottomVisualizerMode.Wave);
+        VizSensRow.Visibility = _settings.AudioReactiveVisualizer ? Visibility.Visible : Visibility.Collapsed;
+        VizSensSep.Visibility = _settings.AudioReactiveVisualizer ? Visibility.Visible : Visibility.Collapsed;
+        TxtVizSens.Text = $"{(int)Math.Round(_settings.VisualizerSensitivity * 100)}%";
 
         SetPill(BtnPlaceNotch, _settings.LyricsPlacement == LyricsPlacement.Notch);
         SetPill(BtnPlaceFloat, _settings.LyricsPlacement == LyricsPlacement.Floating);
@@ -1053,6 +1101,7 @@ public partial class MainWindow : Window
         FullVertical.BeginAnimation(OpacityProperty, new DoubleAnimation(0, d));
         MiniVertical.BeginAnimation(OpacityProperty, new DoubleAnimation(0, d));
         SettingsView.BeginAnimation(OpacityProperty, new DoubleAnimation(1, d));
+        UpdateExpandedVisualizerVisibility();
         AnimateSize(true);
         PositionWindowToAnchor(animate: true);
     }
@@ -1068,6 +1117,7 @@ public partial class MainWindow : Window
         var fadeOut = new DoubleAnimation(0, d);
         fadeOut.Completed += (_, _) => { if (!_inSettings) SettingsView.Visibility = Visibility.Collapsed; };
         SettingsView.BeginAnimation(OpacityProperty, fadeOut);
+        UpdateExpandedVisualizerVisibility();
 
         if (IsCornerMode)
         {
@@ -1104,9 +1154,12 @@ public partial class MainWindow : Window
         _settings.ShowClipboard = SwClipboard.IsChecked == true;
         _settings.UseAppleMusicHdCover = SwHdArt.IsChecked == true;
         _settings.CoverShimmerEnabled = SwCoverShimmer.IsChecked == true;
+        _settings.LiveBackground = SwLiveBg.IsChecked == true;
         _settings.AllowNotchDrag = SwAllowDrag.IsChecked == true;
         _settings.SideEdgeAutoExpand = SwSideExpand.IsChecked == true;
         _settings.CornerWrapBetaEnabled = SwCornerWrap.IsChecked == true;
+        _settings.AudioReactiveVisualizer = SwAudioFft.IsChecked == true;
+        _settings.WavyProgressBar = SwWavyProgress.IsChecked == true;
         _settings.LockActiveLine = SwLockLine.IsChecked == true;
         _settings.ShowLyricsInMiniNotch = SwMiniLyrics.IsChecked == true;
         bool clickThroughChangedToOff = _settings.FloatingClickThrough && SwClickThrough.IsChecked == false;
@@ -1162,6 +1215,16 @@ public partial class MainWindow : Window
 
     private void OnShimmerV1(object s, RoutedEventArgs e) { _settings.CoverShimmerEnabled = true; _settings.CoverShimmerStyle = CoverShimmerStyle.Aurora; SaveAndApply(); }
     private void OnShimmerV2(object s, RoutedEventArgs e) { _settings.CoverShimmerEnabled = true; _settings.CoverShimmerStyle = CoverShimmerStyle.SpotifyMesh; SaveAndApply(); }
+    private void OnBgReactMinus(object s, RoutedEventArgs e) { _settings.BackgroundReactivity = Math.Round(Math.Clamp(_settings.BackgroundReactivity - 0.1, 0.0, 1.0), 2); SaveAndApply(); }
+    private void OnBgReactPlus(object s, RoutedEventArgs e) { _settings.BackgroundReactivity = Math.Round(Math.Clamp(_settings.BackgroundReactivity + 0.1, 0.0, 1.0), 2); SaveAndApply(); }
+    private void OnBgBlurMinus(object s, RoutedEventArgs e) { _settings.BackgroundBlur = Math.Clamp(Math.Round(_settings.BackgroundBlur - 1.0), 0.0, 10.0); SaveAndApply(); }
+    private void OnBgBlurPlus(object s, RoutedEventArgs e) { _settings.BackgroundBlur = Math.Clamp(Math.Round(_settings.BackgroundBlur + 1.0), 0.0, 10.0); SaveAndApply(); }
+
+    private void OnBotVizOff(object s, RoutedEventArgs e) { _settings.BottomVisualizerMode = BottomVisualizerMode.Off; SaveAndApply(); }
+    private void OnBotVizBars(object s, RoutedEventArgs e) { _settings.BottomVisualizerMode = BottomVisualizerMode.Bars; SaveAndApply(); }
+    private void OnBotVizWave(object s, RoutedEventArgs e) { _settings.BottomVisualizerMode = BottomVisualizerMode.Wave; SaveAndApply(); }
+    private void OnVizSensMinus(object s, RoutedEventArgs e) { _settings.VisualizerSensitivity = Math.Round(Math.Clamp(_settings.VisualizerSensitivity - 0.1, 0.5, 2.0), 2); SaveAndApply(); }
+    private void OnVizSensPlus(object s, RoutedEventArgs e) { _settings.VisualizerSensitivity = Math.Round(Math.Clamp(_settings.VisualizerSensitivity + 0.1, 0.5, 2.0), 2); SaveAndApply(); }
 
     private void OnProgRing(object s, RoutedEventArgs e) { _settings.SideProgressStyle = SideProgressStyle.Ring; SaveAndApply(); }
     private void OnProgBar(object s, RoutedEventArgs e) { _settings.SideProgressStyle = SideProgressStyle.Bar; SaveAndApply(); }
@@ -1195,9 +1258,17 @@ public partial class MainWindow : Window
     private void UpdateMiniIndicatorVisibility(bool playing)
     {
         bool hasTrack = _currentTrack is { HasSession: true } && !string.IsNullOrWhiteSpace(_currentTrack.Title);
-        MiniViz.IsPlaying = playing && hasTrack;
-        MiniVizVert.IsPlaying = playing && hasTrack;
-        CornerMiniViz.IsPlaying = playing && hasTrack;
+        bool activePlay = playing && hasTrack;
+        MiniViz.IsPlaying = activePlay;
+        MiniVizVert.IsPlaying = activePlay;
+        CornerMiniViz.IsPlaying = activePlay;
+        BottomViz.IsPlaying = activePlay;
+        CornerBottomViz.IsPlaying = activePlay;
+        SquigglyProgress.IsPlaying = activePlay;
+        SquigglyProgressVert.IsPlaying = activePlay;
+        SquigglyProgressCorner.IsPlaying = activePlay;
+        UpdateExpandedVisualizerVisibility();
+        UpdateAudioCaptureDemand();
         if (_settings.VisualizerStyle == VisualizerStyle.None)
         {
             MiniViz.Visibility = Visibility.Collapsed;
@@ -1306,6 +1377,9 @@ public partial class MainWindow : Window
 
         NotchShimmer.IsActive = shimmer;
         NotchShimmer.StyleMode = _settings.CoverShimmerStyle;
+        NotchShimmer.LiveBackground = _settings.LiveBackground;
+        NotchShimmer.Reactivity = _settings.BackgroundReactivity;
+        NotchShimmer.BlurAmount = _settings.BackgroundBlur;
         NotchShimmer.Visibility = shimmer ? Visibility.Visible : Visibility.Collapsed;
         NotchShimmer.InvalidateVisual();
 
@@ -1374,8 +1448,42 @@ public partial class MainWindow : Window
         CornerShimmer.Intensity = NotchShimmer.Intensity;
         CornerShimmer.IsActive = shimmer;
         CornerShimmer.StyleMode = _settings.CoverShimmerStyle;
+        CornerShimmer.LiveBackground = _settings.LiveBackground;
+        CornerShimmer.Reactivity = _settings.BackgroundReactivity;
+        CornerShimmer.BlurAmount = _settings.BackgroundBlur;
         CornerShimmer.Visibility = shimmer ? Visibility.Visible : Visibility.Collapsed;
         CornerShimmer.InvalidateVisual();
+    }
+
+    private void UpdateAudioCaptureDemand()
+    {
+        bool hasTrack = HasActiveTrack;
+        bool needForMini = _settings.VisualizerStyle != VisualizerStyle.None;
+        bool needForExp = _settings.BottomVisualizerMode != BottomVisualizerMode.Off;
+        bool needForBg = _settings.CoverShimmerEnabled && _settings.LiveBackground && _settings.BackgroundReactivity > 0.01;
+        bool desired = _settings.AudioReactiveVisualizer && _media.IsPlaying && hasTrack && (needForMini || needForExp || needForBg);
+        _audioSpectrum.SetCaptureDesired(desired);
+    }
+
+    private void UpdateExpandedVisualizerVisibility()
+    {
+        bool showBottom = _open && !_inSettings && HasActiveTrack && _settings.BottomVisualizerMode != BottomVisualizerMode.Off;
+        BottomViz.Visibility = (showBottom && !IsCornerMode) ? Visibility.Visible : Visibility.Collapsed;
+        CornerBottomViz.Visibility = (showBottom && IsCornerMode) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateAccentAcrossControls()
+    {
+        MiniViz.AccentColor = _coverAccentColor;
+        MiniVizVert.AccentColor = _coverAccentColor;
+        CornerMiniViz.AccentColor = _coverAccentColor;
+        BottomViz.AccentColor = _coverAccentColor;
+        CornerBottomViz.AccentColor = _coverAccentColor;
+        SideProgInd.AccentColor = _coverAccentColor;
+        CornerMiniProg.AccentColor = _coverAccentColor;
+        SquigglyProgress.AccentColor = _coverAccentColor;
+        SquigglyProgressVert.AccentColor = _coverAccentColor;
+        SquigglyProgressCorner.AccentColor = _coverAccentColor;
     }
 
     private void OnPlaceNotch(object s, RoutedEventArgs e) { _settings.ShowLyrics = true; _settings.LyricsPlacement = LyricsPlacement.Notch; SaveAndApply(); }
@@ -2149,17 +2257,55 @@ public partial class MainWindow : Window
 
         StepDragAndWindowGlide(nowTicks);
 
+        float bass = 0f, overall = 0f;
+        bool hasLiveAudio = false;
+        if (_settings.AudioReactiveVisualizer && _media.IsPlaying && HasActiveTrack)
+            hasLiveAudio = _audioSpectrum.CopySpectrum(_spectrumBuf, out bass, out _, out overall);
+
         if (!_open)
         {
-            if (IsCornerMode) CornerMiniViz.StepFrame(nowTicks);
-            else if (IsSideVerticalMode) MiniVizVert.StepFrame(nowTicks);
-            else MiniViz.StepFrame(nowTicks);
+            if (IsCornerMode)
+            {
+                CornerMiniViz.UpdateSpectrum(_spectrumBuf, hasLiveAudio);
+                CornerMiniViz.StepFrame(nowTicks);
+            }
+            else if (IsSideVerticalMode)
+            {
+                MiniVizVert.UpdateSpectrum(_spectrumBuf, hasLiveAudio);
+                MiniVizVert.StepFrame(nowTicks);
+            }
+            else
+            {
+                MiniViz.UpdateSpectrum(_spectrumBuf, hasLiveAudio);
+                MiniViz.StepFrame(nowTicks);
+            }
+        }
+        else if (!_inSettings)
+        {
+            if (IsCornerMode)
+            {
+                SquigglyProgressCorner.StepFrame(nowTicks);
+                if (_settings.BottomVisualizerMode != BottomVisualizerMode.Off)
+                    CornerBottomViz.StepFrame(nowTicks, _spectrumBuf, hasLiveAudio);
+            }
+            else if (IsSideVerticalMode)
+            {
+                SquigglyProgressVert.StepFrame(nowTicks);
+                if (_settings.BottomVisualizerMode != BottomVisualizerMode.Off)
+                    BottomViz.StepFrame(nowTicks, _spectrumBuf, hasLiveAudio);
+            }
+            else
+            {
+                SquigglyProgress.StepFrame(nowTicks);
+                if (_settings.BottomVisualizerMode != BottomVisualizerMode.Off)
+                    BottomViz.StepFrame(nowTicks, _spectrumBuf, hasLiveAudio);
+            }
         }
 
         if (IsCornerMode && !_inSettings)
-            CornerShimmer.StepFrame(nowTicks, _media.IsPlaying);
+            CornerShimmer.StepFrame(nowTicks, _media.IsPlaying, bass, overall);
         else
-            NotchShimmer.StepFrame(nowTicks, _media.IsPlaying);
+            NotchShimmer.StepFrame(nowTicks, _media.IsPlaying, bass, overall);
 
         // Poll hover & calendar every ~25ms to keep CPU ultra-low
         if (nowTicks - _lastHoverCheckTicks >= TimeSpan.TicksPerMillisecond * 25)
@@ -2211,6 +2357,7 @@ public partial class MainWindow : Window
     {
         _open = expand;
         ApplyDockCorners(_dockEdge);
+        UpdateExpandedVisualizerVisibility();
         AnimateSize(expand);
         PositionWindowToAnchor(animate: true);
 
@@ -2350,9 +2497,9 @@ public partial class MainWindow : Window
             SourceStatusBtn.ToolTip = idleTip;
             SourceStatusBtnVert.ToolTip = idleTip;
             SourceStatusBtnCorner.ToolTip = idleTip;
-            ProgressFill.Width = 0;
-            ProgressFillVert.Width = 0;
-            ProgressFillCorner.Width = 0;
+            SquigglyProgress.Progress = 0;
+            SquigglyProgressVert.Progress = 0;
+            SquigglyProgressCorner.Progress = 0;
             SideProgInd.UpdateProgress(0, "0:00", "-0:00");
             CornerMiniProg.UpdateProgress(0, "0:00", "-0:00");
             ElapsedText.Text = "0:00";
@@ -2420,11 +2567,7 @@ public partial class MainWindow : Window
             var (pal, avg) = ArtworkService.ExtractCoverPalette(snap.Thumbnail);
             NotchShimmer.SetPalette(pal, avg);
             CornerShimmer.SetPalette(pal, avg);
-            MiniViz.AccentColor = _coverAccentColor;
-            MiniVizVert.AccentColor = _coverAccentColor;
-            CornerMiniViz.AccentColor = _coverAccentColor;
-            SideProgInd.AccentColor = _coverAccentColor;
-            CornerMiniProg.AccentColor = _coverAccentColor;
+            UpdateAccentAcrossControls();
             ApplyNotchBackground();
         }
         UpdateMiniViewMode();
@@ -2483,11 +2626,7 @@ public partial class MainWindow : Window
             var (pal, avg) = ArtworkService.ExtractCoverPalette(hd);
             NotchShimmer.SetPalette(pal, avg);
             CornerShimmer.SetPalette(pal, avg);
-            MiniViz.AccentColor = _coverAccentColor;
-            MiniVizVert.AccentColor = _coverAccentColor;
-            CornerMiniViz.AccentColor = _coverAccentColor;
-            SideProgInd.AccentColor = _coverAccentColor;
-            CornerMiniProg.AccentColor = _coverAccentColor;
+            UpdateAccentAcrossControls();
             ApplyNotchBackground();
         });
     }
@@ -2553,9 +2692,9 @@ public partial class MainWindow : Window
     {
         if (dur <= TimeSpan.Zero)
         {
-            ProgressFill.Width = 0;
-            ProgressFillVert.Width = 0;
-            ProgressFillCorner.Width = 0;
+            SquigglyProgress.Progress = 0;
+            SquigglyProgressVert.Progress = 0;
+            SquigglyProgressCorner.Progress = 0;
             SideProgInd.UpdateProgress(0, "0:00", "-0:00");
             CornerMiniProg.UpdateProgress(0, "0:00", "-0:00");
             ElapsedText.Text = "0:00";
@@ -2568,12 +2707,9 @@ public partial class MainWindow : Window
         }
 
         double ratio = Math.Clamp(pos.TotalSeconds / dur.TotalSeconds, 0, 1);
-        double trackW = SeekTrack.ActualWidth;
-        if (trackW > 0) ProgressFill.Width = trackW * ratio;
-        double trackVertW = SeekTrackVert.ActualWidth;
-        if (trackVertW > 0) ProgressFillVert.Width = trackVertW * ratio;
-        double trackCornerW = SeekTrackCorner.ActualWidth;
-        if (trackCornerW > 0) ProgressFillCorner.Width = trackCornerW * ratio;
+        SquigglyProgress.Progress = ratio;
+        SquigglyProgressVert.Progress = ratio;
+        SquigglyProgressCorner.Progress = ratio;
 
         var elapsed = FormatTime(pos);
         var rem = dur - pos;

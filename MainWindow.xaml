@@ -140,6 +140,8 @@
         <Grid x:Name="NotchBgContainer" IsHitTestVisible="False" SizeChanged="NotchBgContainer_SizeChanged">
           <Border x:Name="NotchGlowLayer" IsHitTestVisible="False" Visibility="Collapsed"/>
           <controls:CoverShimmerLayer x:Name="NotchShimmer" IsHitTestVisible="False" Visibility="Collapsed"/>
+          <controls:AudioVisualizerControl x:Name="BottomViz" Height="46" VerticalAlignment="Bottom"
+                                           IsHitTestVisible="False" Visibility="Collapsed"/>
           <Border x:Name="NotchNeonRim" IsHitTestVisible="False" Visibility="Collapsed" BorderThickness="1.5" Margin="0.5"/>
         </Grid>
 
@@ -294,12 +296,10 @@
             <TextBlock x:Name="ArtistTextVert" Text="" Foreground="#9A9AA2" FontSize="12.5"
                        TextAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,2,6,10"/>
 
-            <!-- Seek Bar -->
-            <Grid x:Name="SeekTrackVert" Height="14" Background="Transparent" Cursor="Hand"
+            <!-- Seek Bar (Squiggly / Classic) -->
+            <Grid x:Name="SeekTrackVert" Height="16" Background="Transparent" Cursor="Hand"
                   MouseLeftButtonDown="SeekVertDown" MouseMove="SeekVertMove">
-              <Border Height="3.5" CornerRadius="2" Background="#3A3A3C" VerticalAlignment="Center"/>
-              <Border x:Name="ProgressFillVert" Height="3.5" CornerRadius="2" Background="White"
-                      HorizontalAlignment="Left" Width="0" VerticalAlignment="Center"/>
+              <controls:SquigglyProgressBar x:Name="SquigglyProgressVert" VerticalAlignment="Stretch"/>
             </Grid>
             <Grid Margin="0,2,0,8">
               <TextBlock x:Name="ElapsedTextVert" Text="0:00" Foreground="#7A7A80" FontSize="11" HorizontalAlignment="Left"/>
@@ -422,7 +422,7 @@
               </Border>
             </Grid>
 
-            <Grid Grid.Column="1" Margin="14,4,4,2">
+            <Grid Grid.Column="1" Margin="12,4,4,2">
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -437,12 +437,10 @@
                            Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
 
-              <StackPanel Grid.Row="2" Margin="0,12,0,10">
-                <Grid x:Name="SeekTrack" Height="14" Background="Transparent" Cursor="Hand"
+              <StackPanel Grid.Row="2" Margin="0,10,0,8">
+                <Grid x:Name="SeekTrack" Height="16" Background="Transparent" Cursor="Hand"
                       MouseLeftButtonDown="SeekDown" MouseMove="SeekMove">
-                  <Border Height="3.5" CornerRadius="2" Background="#3A3A3C" VerticalAlignment="Center"/>
-                  <Border x:Name="ProgressFill" Height="3.5" CornerRadius="2" Background="White"
-                          HorizontalAlignment="Left" Width="0" VerticalAlignment="Center"/>
+                  <controls:SquigglyProgressBar x:Name="SquigglyProgress" VerticalAlignment="Stretch"/>
                 </Grid>
                 <Grid Margin="0,2,0,0">
                   <TextBlock x:Name="ElapsedText" Text="0:00" Foreground="#7A7A80" FontSize="11" HorizontalAlignment="Left"/>
@@ -653,6 +651,38 @@
             </Grid>
             <Border x:Name="ShimmerStyleSep" Style="{StaticResource SettingSep}"/>
 
+            <Grid x:Name="LiveBgRow">
+              <TextBlock x:Name="LblLiveBg" Text="Живой фон (анимация)" Style="{StaticResource SettingRowLabel}"/>
+              <CheckBox x:Name="SwLiveBg" Style="{StaticResource IosSwitch}" HorizontalAlignment="Right" Click="OnInlineToggle"/>
+            </Grid>
+            <Border x:Name="LiveBgSep" Style="{StaticResource SettingSep}"/>
+
+            <Grid x:Name="BgReactRow">
+              <TextBlock x:Name="LblBgReact" Text="Реакция фона на звук" Style="{StaticResource SettingRowLabel}"/>
+              <Border Background="#1B1B1F" CornerRadius="8" HorizontalAlignment="Right" Padding="2">
+                <StackPanel Orientation="Horizontal">
+                  <Button Content="−" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnBgReactMinus"/>
+                  <TextBlock x:Name="TxtBgReact" Text="65%" Foreground="White" FontSize="12.5" FontWeight="SemiBold"
+                             VerticalAlignment="Center" MinWidth="40" TextAlignment="Center"/>
+                  <Button Content="+" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnBgReactPlus"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Border x:Name="BgReactSep" Style="{StaticResource SettingSep}"/>
+
+            <Grid x:Name="BgBlurRow">
+              <TextBlock x:Name="LblBgBlur" Text="Размытие живого фона" Style="{StaticResource SettingRowLabel}"/>
+              <Border Background="#1B1B1F" CornerRadius="8" HorizontalAlignment="Right" Padding="2">
+                <StackPanel Orientation="Horizontal">
+                  <Button Content="−" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnBgBlurMinus"/>
+                  <TextBlock x:Name="TxtBgBlur" Text="5" Foreground="White" FontSize="12.5" FontWeight="SemiBold"
+                             VerticalAlignment="Center" MinWidth="32" TextAlignment="Center"/>
+                  <Button Content="+" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnBgBlurPlus"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Border x:Name="BgBlurSep" Style="{StaticResource SettingSep}"/>
+
             <Grid>
               <TextBlock x:Name="LblAllowDrag" Text="Перетаскивание острова" Style="{StaticResource SettingRowLabel}"/>
               <CheckBox x:Name="SwAllowDrag" Style="{StaticResource IosSwitch}" HorizontalAlignment="Right" Click="OnInlineToggle"/>
@@ -699,7 +729,7 @@
             <Border Style="{StaticResource SettingSep}"/>
 
             <Grid>
-              <TextBlock x:Name="LblViz" Text="Визуализатор" Style="{StaticResource SettingRowLabel}"/>
+              <TextBlock x:Name="LblViz" Text="Мини-визуализатор" Style="{StaticResource SettingRowLabel}"/>
               <WrapPanel HorizontalAlignment="Right" MaxWidth="310">
                 <Button x:Name="BtnVizBars" Content="Столбики" Style="{StaticResource SegPill}" Padding="8,4" Margin="4,0,0,4" Click="OnVizBars"/>
                 <Button x:Name="BtnVizDashes" Content="Штрихи" Style="{StaticResource SegPill}" Padding="8,4" Margin="4,0,0,4" Click="OnVizDashes"/>
@@ -707,6 +737,41 @@
                 <Button x:Name="BtnVizBlocks" Content="Блоки" Style="{StaticResource SegPill}" Padding="8,4" Margin="4,0,0,4" Click="OnVizBlocks"/>
                 <Button x:Name="BtnVizNone" Content="Выкл" Style="{StaticResource SegPill}" Padding="8,4" Margin="4,0,0,4" Click="OnVizNone"/>
               </WrapPanel>
+            </Grid>
+            <Border Style="{StaticResource SettingSep}"/>
+
+            <Grid>
+              <TextBlock x:Name="LblAudioFft" Text="Реальный спектр звука (FFT)" Style="{StaticResource SettingRowLabel}"/>
+              <CheckBox x:Name="SwAudioFft" Style="{StaticResource IosSwitch}" HorizontalAlignment="Right" Click="OnInlineToggle"/>
+            </Grid>
+            <Border Style="{StaticResource SettingSep}"/>
+
+            <Grid>
+              <TextBlock x:Name="LblBotViz" Text="Визуализатор внизу плеера" Style="{StaticResource SettingRowLabel}"/>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnBotVizOff" Content="Выкл" Style="{StaticResource SegPill}" Padding="8,4" Margin="0,0,4,0" Click="OnBotVizOff"/>
+                <Button x:Name="BtnBotVizBars" Content="Столбики" Style="{StaticResource SegPill}" Padding="8,4" Margin="0,0,4,0" Click="OnBotVizBars"/>
+                <Button x:Name="BtnBotVizWave" Content="Волна" Style="{StaticResource SegPill}" Padding="8,4" Click="OnBotVizWave"/>
+              </StackPanel>
+            </Grid>
+            <Border Style="{StaticResource SettingSep}"/>
+
+            <Grid x:Name="VizSensRow">
+              <TextBlock x:Name="LblVizSens" Text="Чувствительность спектра" Style="{StaticResource SettingRowLabel}"/>
+              <Border Background="#1B1B1F" CornerRadius="8" HorizontalAlignment="Right" Padding="2">
+                <StackPanel Orientation="Horizontal">
+                  <Button Content="−" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnVizSensMinus"/>
+                  <TextBlock x:Name="TxtVizSens" Text="120%" Foreground="White" FontSize="12.5" FontWeight="SemiBold"
+                             VerticalAlignment="Center" MinWidth="42" TextAlignment="Center"/>
+                  <Button Content="+" Style="{StaticResource SegPill}" Background="Transparent" Padding="10,3" Click="OnVizSensPlus"/>
+                </StackPanel>
+              </Border>
+            </Grid>
+            <Border x:Name="VizSensSep" Style="{StaticResource SettingSep}"/>
+
+            <Grid>
+              <TextBlock x:Name="LblWavyProgress" Text="Волнистая полоса прогресса" Style="{StaticResource SettingRowLabel}"/>
+              <CheckBox x:Name="SwWavyProgress" Style="{StaticResource IosSwitch}" HorizontalAlignment="Right" Click="OnInlineToggle"/>
             </Grid>
 
             <!-- LYRICS SETTINGS -->
@@ -862,6 +927,8 @@
     <Grid x:Name="CornerBgClipHost" IsHitTestVisible="False">
       <Border x:Name="CornerGlowLayer" IsHitTestVisible="False" Visibility="Collapsed"/>
       <controls:CoverShimmerLayer x:Name="CornerShimmer" IsHitTestVisible="False" Visibility="Collapsed"/>
+      <controls:AudioVisualizerControl x:Name="CornerBottomViz" Height="40" VerticalAlignment="Bottom"
+                                       IsHitTestVisible="False" Visibility="Collapsed"/>
     </Grid>
 
     <!-- Interactive content canvas positioned dynamically into horizontal & vertical arms -->
@@ -933,7 +1000,7 @@
             </Border>
           </Grid>
 
-          <Grid Grid.Column="1" Margin="14,2,6,2">
+          <Grid Grid.Column="1" Margin="12,2,6,2">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto"/>
               <RowDefinition Height="*"/>
@@ -948,12 +1015,10 @@
                          Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
 
-            <StackPanel Grid.Row="2" Margin="0,10,0,8">
-              <Grid x:Name="SeekTrackCorner" Height="14" Background="Transparent" Cursor="Hand"
+            <StackPanel Grid.Row="2" Margin="0,8,0,6">
+              <Grid x:Name="SeekTrackCorner" Height="16" Background="Transparent" Cursor="Hand"
                     MouseLeftButtonDown="SeekCornerDown" MouseMove="SeekCornerMove">
-                <Border Height="3.5" CornerRadius="2" Background="#3A3A3C" VerticalAlignment="Center"/>
-                <Border x:Name="ProgressFillCorner" Height="3.5" CornerRadius="2" Background="White"
-                        HorizontalAlignment="Left" Width="0" VerticalAlignment="Center"/>
+                <controls:SquigglyProgressBar x:Name="SquigglyProgressCorner" VerticalAlignment="Stretch"/>
               </Grid>
               <Grid Margin="0,2,0,0">
                 <TextBlock x:Name="ElapsedTextCorner" Text="0:00" Foreground="#7A7A80" FontSize="11" HorizontalAlignment="Left"/>
